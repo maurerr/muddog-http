@@ -248,7 +248,18 @@ start_engine() {
     engine_log_reader < "$ENGINE_FIFO" &
     READER_PID=$!
 
-    qemu-x86_64-static -L / "$ENGINE" --client --country "$cc" >"$ENGINE_FIFO" 2>&1 &
+    case "$(dpkg --print-architecture)" in
+        amd64)
+            "$ENGINE" --client --country "$cc" >"$ENGINE_FIFO" 2>&1 &
+            ;;
+        arm64)
+            qemu-x86_64-static -L / "$ENGINE" --client --country "$cc" >"$ENGINE_FIFO" 2>&1 &
+            ;;
+        *)
+            log "ERROR: unsupported architecture: $(dpkg --print-architecture)"
+            return 1
+            ;;
+    esac
     ENGINE_PID=$!
 
     for i in $(seq 1 "$CONNECT_WAIT"); do
