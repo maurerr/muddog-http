@@ -17,7 +17,7 @@ RUN dpkg --add-architecture amd64 \
  && apt-get update \
  && apt-get install -y --no-install-recommends \
       ca-certificates curl iproute2 nftables qemu-user-static \
-      tinyproxy=\${TINYPROXY_PACKAGE_VERSION} \
+      tinyproxy=${TINYPROXY_PACKAGE_VERSION} \
       libc6:amd64 libgcc-s1:amd64 libidn2-0:amd64 libunistring5:amd64 \
  && command -v tinyproxy \
  && apt-get clean \
@@ -25,9 +25,9 @@ RUN dpkg --add-architecture amd64 \
 
 RUN set -eux; \
     curl -fsSL --retry 5 --retry-all-errors --max-time 180 \
-      "https://mudfish.net/releases/muddog_\${MUDDOG_VERSION}_amd64.deb" \
+      "https://mudfish.net/releases/muddog_${MUDDOG_VERSION}_amd64.deb" \
       -o /tmp/muddog.deb; \
-    echo "\${MUDDOG_SHA256}  /tmp/muddog.deb" | sha256sum -c -; \
+    echo "${MUDDOG_SHA256}  /tmp/muddog.deb" | sha256sum -c -; \
     dpkg-deb -x /tmp/muddog.deb /opt/muddog; \
     test -x /opt/muddog/usr/bin/muddog-engine; \
     rm -f /tmp/muddog.deb; \
@@ -61,7 +61,7 @@ ENV COUNTRY="WE" \
 LABEL org.opencontainers.image.title="muddog-http" \
       org.opencontainers.image.description="HTTP proxy over a MUDDOG tunnel" \
       org.opencontainers.image.source="https://github.com/maurerr/muddog-http" \
-      org.opencontainers.image.version="muddog-\${MUDDOG_VERSION}-tinyproxy-debian-\${TINYPROXY_PACKAGE_VERSION}"
+      org.opencontainers.image.version="muddog-${MUDDOG_VERSION}-tinyproxy-debian-${TINYPROXY_PACKAGE_VERSION}"
 
 EXPOSE 8080
 

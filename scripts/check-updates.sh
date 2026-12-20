@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-ROOT_DIR="$(cd -- "$(dirname -- "\${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck disable=SC1091
-source "\${ROOT_DIR}/versions.env"
+source "${ROOT_DIR}/versions.env"
 
 log() {
     printf '[version-check] %s\n' "$*" >&2
@@ -29,18 +29,18 @@ muddog_filename="$(
 )"
 [[ -n "$muddog_filename" ]] || die "No MUDDOG amd64 .deb found in https://mudfish.net/releases/"
 
-latest_muddog_version="\${muddog_filename#muddog_}"
-latest_muddog_version="\${latest_muddog_version%_amd64.deb}"
+latest_muddog_version="${muddog_filename#muddog_}"
+latest_muddog_version="${latest_muddog_version%_amd64.deb}"
 [[ "$latest_muddog_version" =~ ^[0-9]+(\.[0-9]+)+$ ]] \
-    || die "Unexpected MUDDOG version string: \${latest_muddog_version}"
+    || die "Unexpected MUDDOG version string: ${latest_muddog_version}"
 
 muddog_sha256="$MUDDOG_SHA256"
 if [[ "$latest_muddog_version" != "$MUDDOG_VERSION" ]]; then
-    log "MUDDOG release changed: \${MUDDOG_VERSION} -> \${latest_muddog_version}"
+    log "MUDDOG release changed: ${MUDDOG_VERSION} -> ${latest_muddog_version}"
     tmp_deb="$(mktemp)"
-    trap 'rm -f "\${tmp_deb:-}"' EXIT
+    trap 'rm -f "${tmp_deb:-}"' EXIT
     curl_retry --max-time 180 \
-      "https://mudfish.net/releases/\${muddog_filename}" \
+      "https://mudfish.net/releases/${muddog_filename}" \
       -o "$tmp_deb"
     muddog_sha256="$(sha256sum "$tmp_deb" | awk '{print $1}')"
 fi
@@ -66,16 +66,16 @@ fi
 # Docker tags cannot contain Debian's '+' or '~' version characters.
 tinyproxy_tag_version="$(printf '%s' "$latest_tinyproxy_package_version" | sed -E 's/[^A-Za-z0-9_.-]+/-/g')"
 
-log "MUDDOG \${latest_muddog_version}; Debian tinyproxy \${latest_tinyproxy_package_version}"
-log "new upstream/package version detected: \${changed}"
+log "MUDDOG ${latest_muddog_version}; Debian tinyproxy ${latest_tinyproxy_package_version}"
+log "new upstream/package version detected: ${changed}"
 
-if [[ -n "\${GITHUB_OUTPUT:-}" ]]; then
+if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
     {
-        echo "changed=\${changed}"
-        echo "muddog_version=\${latest_muddog_version}"
-        echo "muddog_sha256=\${muddog_sha256}"
-        echo "tinyproxy_package_version=\${latest_tinyproxy_package_version}"
-        echo "tinyproxy_tag_version=\${tinyproxy_tag_version}"
+        echo "changed=${changed}"
+        echo "muddog_version=${latest_muddog_version}"
+        echo "muddog_sha256=${muddog_sha256}"
+        echo "tinyproxy_package_version=${latest_tinyproxy_package_version}"
+        echo "tinyproxy_tag_version=${tinyproxy_tag_version}"
     } >> "$GITHUB_OUTPUT"
 else
     printf 'changed=%s\nmuddog_version=%s\nmuddog_sha256=%s\ntinyproxy_package_version=%s\ntinyproxy_tag_version=%s\n' \
