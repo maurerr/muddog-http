@@ -20,7 +20,6 @@ RUN set -eux; \
     apt-get update; \
     apt-get install -y --no-install-recommends \
         ca-certificates curl iproute2 nftables \
-        libgcc-s1 libidn2-0 libunistring5 \
         tinyproxy="${TINYPROXY_PACKAGE_VERSION}"; \
     if [ "$TARGETARCH" = "arm64" ]; then \
         apt-get install -y --no-install-recommends \
@@ -32,7 +31,9 @@ RUN set -eux; \
         install -m 0755 unpacked/usr/bin/qemu-x86_64-static /usr/local/bin/qemu-x86_64-static; \
         cd /; \
         rm -rf /tmp/qemu; \
-    elif [ "$TARGETARCH" != "amd64" ]; then \
+    elif [ "$TARGETARCH" = "amd64" ]; then \
+        apt-get install -y --no-install-recommends libgcc-s1 libidn2-0 libunistring5; \
+    else \
         echo "Unsupported image architecture: $TARGETARCH" >&2; \
         exit 1; \
     fi; \
