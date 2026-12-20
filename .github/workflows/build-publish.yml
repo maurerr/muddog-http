@@ -30,7 +30,7 @@ permissions:
 
 concurrency:
   group: muddog-http-image-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 env:
   IMAGE: ghcr.io/${{ github.repository }}
