@@ -45,6 +45,9 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Validate shell scripts
+        run: bash -n entrypoint.sh healthcheck.sh scripts/check-updates.sh scripts/build-local.sh
+
       - name: Check upstream and Debian package versions
         id: versions
         env:
