@@ -88,7 +88,5 @@ LABEL org.opencontainers.image.title="muddog-http" \
 
 EXPOSE 8080
 
-HEALTHCHECK --interval=30s --timeout=15s --start-period=90s --retries=3 \
-    CMD ["/usr/local/bin/healthcheck.sh"]
 
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]

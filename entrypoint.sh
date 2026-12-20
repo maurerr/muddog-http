@@ -312,6 +312,7 @@ detect_direct_ip
 install_killswitch
 start_proxy
 
+STARTUP_HEALTHCHECK_DONE=0
 ROTATION=0
 while [[ "$SHUTTING_DOWN" == "0" ]]; do
     if ! proxy_alive; then
@@ -325,6 +326,15 @@ while [[ "$SHUTTING_DOWN" == "0" ]]; do
         [[ "$SHUTTING_DOWN" == "0" ]] || break
         log "attempting country ${cc}"
         if start_engine "$cc"; then
+            if [[ "$STARTUP_HEALTHCHECK_DONE" == "0" ]]; then
+                log "running one-time startup healthcheck"
+                if ! /usr/local/bin/healthcheck.sh; then
+                    log "ERROR: startup healthcheck failed"
+                    exit 1
+                fi
+                log "startup healthcheck passed"
+                STARTUP_HEALTHCHECK_DONE=1
+            fi
             connected=1
             break
         fi
