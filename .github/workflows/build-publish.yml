@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       force:
-        description: Rebuild even when upstream versions have not changed
+        description: Rebuild even when upstream/package versions have not changed
         required: false
         default: false
         type: boolean
@@ -27,11 +27,11 @@ permissions:
   packages: write
 
 concurrency:
-  group: muddog-http-image-${{ github.ref }}
+  group: muddog-http-image-\${{ github.ref }}
   cancel-in-progress: false
 
 env:
-  IMAGE: ghcr.io/${{ github.repository }}
+  IMAGE: ghcr.io/\${{ github.repository }}
 
 jobs:
   build:
@@ -43,10 +43,10 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Check upstream releases
+      - name: Check upstream and Debian package versions
         id: versions
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}
         run: |
           chmod +x scripts/check-updates.sh
           scripts/check-updates.sh
@@ -55,14 +55,14 @@ jobs:
         uses: docker/login-action@v4
         with:
           registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          username: \${{ github.actor }}
+          password: \${{ secrets.GITHUB_TOKEN }}
 
       - name: Check whether an image already exists
         id: image
         shell: bash
         run: |
-          if docker buildx imagetools inspect "${IMAGE}:latest" >/dev/null 2>&1; then
+          if docker buildx imagetools inspect "\${IMAGE}:latest" >/dev/null 2>&1; then
             echo "missing=false" >> "$GITHUB_OUTPUT"
           else
             echo "missing=true" >> "$GITHUB_OUTPUT"
@@ -85,41 +85,35 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: true
           tags: |
-            ${{ env.IMAGE }}:latest
-            ${{ env.IMAGE }}:muddog-${{ steps.versions.outputs.muddog_version }}-tinyproxy-${{ steps.versions.outputs.tinyproxy_version }}
+            \${{ env.IMAGE }}:latest
+            \${{ env.IMAGE }}:muddog-\${{ steps.versions.outputs.muddog_version }}-tinyproxy-\${{ steps.versions.outputs.tinyproxy_tag_version }}
           build-args: |
-            MUDDOG_VERSION=${{ steps.versions.outputs.muddog_version }}
-            MUDDOG_SHA256=${{ steps.versions.outputs.muddog_sha256 }}
-            TINYPROXY_TAG=${{ steps.versions.outputs.tinyproxy_tag }}
-            TINYPROXY_VERSION=${{ steps.versions.outputs.tinyproxy_version }}
-            TINYPROXY_SHA256=${{ steps.versions.outputs.tinyproxy_sha256 }}
+            MUDDOG_VERSION=\${{ steps.versions.outputs.muddog_version }}
+            MUDDOG_SHA256=\${{ steps.versions.outputs.muddog_sha256 }}
+            TINYPROXY_PACKAGE_VERSION=\${{ steps.versions.outputs.tinyproxy_package_version }}
           labels: |
             org.opencontainers.image.title=muddog-http
             org.opencontainers.image.description=HTTP proxy over a MUDDOG tunnel
-            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            org.opencontainers.image.revision=${{ github.sha }}
-            org.opencontainers.image.version=muddog-${{ steps.versions.outputs.muddog_version }}-tinyproxy-${{ steps.versions.outputs.tinyproxy_version }}
+            org.opencontainers.image.source=\${{ github.server_url }}/\${{ github.repository }}
+            org.opencontainers.image.revision=\${{ github.sha }}
+            org.opencontainers.image.version=muddog-\${{ steps.versions.outputs.muddog_version }}-tinyproxy-debian-\${{ steps.versions.outputs.tinyproxy_package_version }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
           provenance: true
           sbom: true
 
       # Commit pins only after the new image was published successfully.
-      - name: Commit updated upstream versions
+      - name: Commit updated upstream/package versions
         if: steps.versions.outputs.changed == 'true' && steps.build.outcome == 'success'
         env:
-          MUDDOG_VERSION: ${{ steps.versions.outputs.muddog_version }}
-          MUDDOG_SHA256: ${{ steps.versions.outputs.muddog_sha256 }}
-          TINYPROXY_TAG: ${{ steps.versions.outputs.tinyproxy_tag }}
-          TINYPROXY_VERSION: ${{ steps.versions.outputs.tinyproxy_version }}
-          TINYPROXY_SHA256: ${{ steps.versions.outputs.tinyproxy_sha256 }}
+          MUDDOG_VERSION: \${{ steps.versions.outputs.muddog_version }}
+          MUDDOG_SHA256: \${{ steps.versions.outputs.muddog_sha256 }}
+          TINYPROXY_PACKAGE_VERSION: \${{ steps.versions.outputs.tinyproxy_package_version }}
         run: |
           cat > versions.env <<EOF
-          MUDDOG_VERSION=${MUDDOG_VERSION}
-          MUDDOG_SHA256=${MUDDOG_SHA256}
-          TINYPROXY_TAG=${TINYPROXY_TAG}
-          TINYPROXY_VERSION=${TINYPROXY_VERSION}
-          TINYPROXY_SHA256=${TINYPROXY_SHA256}
+          MUDDOG_VERSION=\${MUDDOG_VERSION}
+          MUDDOG_SHA256=\${MUDDOG_SHA256}
+          TINYPROXY_PACKAGE_VERSION=\${TINYPROXY_PACKAGE_VERSION}
           EOF
 
           git config user.name "github-actions[bot]"
@@ -129,5 +123,5 @@ jobs:
             echo "No version lock changes to commit."
             exit 0
           fi
-          git commit -m "chore(deps): update MUDDOG ${MUDDOG_VERSION} and tinyproxy ${TINYPROXY_VERSION}"
-          git push origin "HEAD:${GITHUB_REF_NAME}"
+          git commit -m "chore(deps): update MUDDOG \${MUDDOG_VERSION} and Debian tinyproxy \${TINYPROXY_PACKAGE_VERSION}"
+          git push origin "HEAD:\${GITHUB_REF_NAME}"

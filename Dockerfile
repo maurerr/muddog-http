@@ -1,54 +1,33 @@
-# syntax=docker/dockerfile:1
-
-# Build tinyproxy from its upstream release tarball for the target architecture.
-# BuildKit builds this stage for each target platform (linux/amd64 and linux/arm64).
-FROM debian:trixie-slim AS tinyproxy-build
-
-ARG TINYPROXY_TAG
-ARG TINYPROXY_VERSION
-ARG TINYPROXY_SHA256
-
-RUN apt-get update \
- && apt-get install -y --no-install-recommends \
-      build-essential ca-certificates curl \
- && rm -rf /var/lib/apt/lists/*
-
-WORKDIR /tmp/tinyproxy
-
-RUN set -eux; \
-    curl -fsSL --retry 5 --retry-all-errors \
-      "https://github.com/tinyproxy/tinyproxy/releases/download/${TINYPROXY_TAG}/tinyproxy-${TINYPROXY_VERSION}.tar.gz" \
-      -o /tmp/tinyproxy.tar.gz; \
-    echo "${TINYPROXY_SHA256}  /tmp/tinyproxy.tar.gz" | sha256sum -c -; \
-    tar -xzf /tmp/tinyproxy.tar.gz --strip-components=1 -C /tmp/tinyproxy; \
-    ./configure --prefix=/usr/local --sysconfdir=/etc --localstatedir=/var; \
-    make -j"$(nproc)"; \
-    make install; \
-    test -x /usr/local/bin/tinyproxy; \
-    rm -f /tmp/tinyproxy.tar.gz
-
 FROM debian:trixie-slim
 
 ENV DEBIAN_FRONTEND=noninteractive
 
-# MUDDOG currently ships an x86_64 Linux engine only. The arm64 image uses
-# qemu-x86_64-static to execute that engine; tinyproxy itself is native.
+ARG MUDDOG_VERSION
+ARG MUDDOG_SHA256
+ARG TINYPROXY_PACKAGE_VERSION
+
+# tinyproxy is installed from Debian's signed APT repository for the target
+# architecture. The package version is locked by versions.env and refreshed
+# by the daily workflow when Debian publishes a newer candidate.
+#
+# MUDDOG currently ships only an amd64 engine. On arm64, qemu-x86_64-static
+# executes that engine while tinyproxy and the rest of the container remain
+# native arm64 packages.
 RUN dpkg --add-architecture amd64 \
  && apt-get update \
  && apt-get install -y --no-install-recommends \
       ca-certificates curl iproute2 nftables qemu-user-static \
+      tinyproxy=\${TINYPROXY_PACKAGE_VERSION} \
       libc6:amd64 libgcc-s1:amd64 libidn2-0:amd64 libunistring5:amd64 \
+ && command -v tinyproxy \
  && apt-get clean \
  && rm -rf /var/lib/apt/lists/*
 
-ARG MUDDOG_VERSION
-ARG MUDDOG_SHA256
-
 RUN set -eux; \
     curl -fsSL --retry 5 --retry-all-errors --max-time 180 \
-      "https://mudfish.net/releases/muddog_${MUDDOG_VERSION}_amd64.deb" \
+      "https://mudfish.net/releases/muddog_\${MUDDOG_VERSION}_amd64.deb" \
       -o /tmp/muddog.deb; \
-    echo "${MUDDOG_SHA256}  /tmp/muddog.deb" | sha256sum -c -; \
+    echo "\${MUDDOG_SHA256}  /tmp/muddog.deb" | sha256sum -c -; \
     dpkg-deb -x /tmp/muddog.deb /opt/muddog; \
     test -x /opt/muddog/usr/bin/muddog-engine; \
     rm -f /tmp/muddog.deb; \
@@ -57,7 +36,6 @@ RUN set -eux; \
            /opt/muddog/usr/lib/systemd; \
     chmod 0755 /opt/muddog/usr/bin/muddog-engine
 
-COPY --from=tinyproxy-build /usr/local/bin/tinyproxy /usr/local/bin/tinyproxy
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 COPY healthcheck.sh /usr/local/bin/healthcheck.sh
 
@@ -80,11 +58,10 @@ ENV COUNTRY="WE" \
     DNS_SERVERS="1.1.1.1 8.8.8.8 9.9.9.9" \
     CHECK_URLS="https://api.ipify.org https://ifconfig.me/ip https://icanhazip.com"
 
-ARG TINYPROXY_VERSION
 LABEL org.opencontainers.image.title="muddog-http" \
       org.opencontainers.image.description="HTTP proxy over a MUDDOG tunnel" \
       org.opencontainers.image.source="https://github.com/maurerr/muddog-http" \
-      org.opencontainers.image.version="muddog-${MUDDOG_VERSION}-tinyproxy-${TINYPROXY_VERSION}"
+      org.opencontainers.image.version="muddog-\${MUDDOG_VERSION}-tinyproxy-debian-\${TINYPROXY_PACKAGE_VERSION}"
 
 EXPOSE 8080
 
