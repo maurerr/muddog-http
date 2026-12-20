@@ -1,0 +1,57 @@
+services:
+  muddog-http:
+    build: .
+    image: muddog-http:latest
+    container_name: muddog-http
+    restart: unless-stopped
+    init: true
+    ports:
+      # Host loopback + Docker bridge (reachable by host & local containers, never public).
+      - "127.0.0.1:18080:8080"
+      - "172.17.0.1:18080:8080"
+    read_only: true
+    volumes:
+      - ./resolv.conf:/etc/resolv.conf:ro
+    tmpfs:
+      - /tmp:size=32m,noexec,nosuid,nodev
+      - /run:size=16m,noexec,nosuid,nodev
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_ADMIN   # create muddog0 TUN, routes, and nftables kill switch
+      - SETUID      # tinyproxy drops privileges to nobody (uid 65534)
+      - SETGID      # tinyproxy drops privileges to nogroup (gid 65534)
+      - KILL        # supervisor signals tinyproxy running as uid 65534
+    devices:
+      - "/dev/net/tun:/dev/net/tun"
+    security_opt:
+      - "no-new-privileges:true"
+    stop_grace_period: 20s
+    mem_limit: 512m
+    mem_reservation: 128m
+    cpus: 1.0
+    pids_limit: 256
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      COUNTRY: "WE"
+      WE_COUNTRIES: "DE FR NL BE AT CH GB IE LU"
+      SHUFFLE_COUNTRIES: "false"
+      CONNECT_WAIT: "45"
+      RETRY_DELAY: "10"
+      WATCHDOG_INTERVAL: "30"
+      WATCHDOG_MAX_FAILS: "3"
+      HTTP_PORT: "8080"
+      PROXY_TIMEOUT: "120"
+      PROXY_MAX_CLIENTS: "200"
+      PROXY_LOG_LEVEL: "Warning"
+      ALLOW_CIDR: "127.0.0.0/8 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16"
+      DNS_SERVERS: "1.1.1.1 8.8.8.8 9.9.9.9"
+    labels:
+      com.centurylinklabs.watchtower.enable: "false"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
