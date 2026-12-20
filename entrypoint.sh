@@ -9,11 +9,14 @@ EXIT_IP_FILE=/tmp/exit-ip
 EXIT_COUNTRY_FILE=/tmp/exit-country
 PROXY_CONF=/tmp/tinyproxy.conf
 PROXY_PID_FILE=/tmp/tinyproxy.pid
+SOCKS_PID_FILE=/tmp/microsocks.pid
 PROXY_UID=65534
+SOCKS_PORT=1080
 
 ENGINE_PID=""
 READER_PID=""
 PROXY_PID=""
+SOCKS_PID=""
 DIRECT_IP=""
 SHUTTING_DOWN=0
 
@@ -63,6 +66,14 @@ stop_proxy() {
     rm -f "$PROXY_PID_FILE"
 }
 
+stop_socks_proxy() {
+    local file_pid=""
+    [[ -f "$SOCKS_PID_FILE" ]] && file_pid="$(cat "$SOCKS_PID_FILE" 2>/dev/null || true)"
+    kill_graceful "$file_pid" 3
+    SOCKS_PID=""
+    rm -f "$SOCKS_PID_FILE"
+}
+
 cleanup() {
     if [[ "$SHUTTING_DOWN" == "1" ]]; then
         return 0
@@ -71,6 +82,7 @@ cleanup() {
     log "shutting down"
     stop_engine
     stop_proxy
+    stop_socks_proxy
 }
 
 on_signal() {
@@ -80,8 +92,15 @@ on_signal() {
 trap on_signal INT TERM
 trap cleanup EXIT
 
-configure_dns() {
-    local d
+validate_socks_config() {
+    case "${SOCKS_ENABLED,,}" in
+        true|1|yes) SOCKS_ENABLED=true ;;
+        false|0|no|"") SOCKS_ENABLED=false ;;
+        *) log "ERROR: SOCKS_ENABLED must be true or false"; return 1 ;;
+    esac
+}
+
+configure_dns() {    local d
     if ! grep -qE '^\s*nameserver\s+(127\.|169\.254\.)' /etc/resolv.conf 2>/dev/null \
        && grep -qE '^\s*nameserver\s+[0-9]+\.' /etc/resolv.conf 2>/dev/null; then
         log "using mounted /etc/resolv.conf ($(awk '/^nameserver/{printf "%s ", $2}' /etc/resolv.conf))"
@@ -136,8 +155,16 @@ EOF
     log "installed nftables kill switch for proxy uid=${PROXY_UID}"
 }
 
-proxy_alive() {
+socks_proxy_alive() {
+    [[ "$SOCKS_ENABLED" == "true" ]] || return 0
     local hex_port file_pid=""
+    [[ -f "$SOCKS_PID_FILE" ]] && file_pid="$(cat "$SOCKS_PID_FILE" 2>/dev/null || true)"
+    [[ -n "$file_pid" ]] && kill -0 "$file_pid" 2>/dev/null || return 1
+    printf -v hex_port "%04X" "$SOCKS_PORT"
+    awk -v p=":${hex_port}" '$4 == "0A" && index($2, p) { found=1 } END { exit !found }' /proc/net/tcp /proc/net/tcp6 2>/dev/null
+}
+
+proxy_alive() {    local hex_port file_pid=""
     [[ -f "$PROXY_PID_FILE" ]] && file_pid="$(cat "$PROXY_PID_FILE" 2>/dev/null || true)"
     [[ -n "$file_pid" ]] && kill -0 "$file_pid" 2>/dev/null || return 1
     printf -v hex_port '%04X' "$HTTP_PORT"
@@ -190,8 +217,30 @@ start_proxy() {
     return 1
 }
 
-proxy_curl_auth_args() {
-    if [[ -n "${PROXY_USER:-}" && -n "${PROXY_PASS:-}" ]]; then
+start_socks_proxy() {
+    local i
+    [[ "$SOCKS_ENABLED" == "true" ]] || return 0
+    stop_socks_proxy
+    start-stop-daemon --start --quiet --background --make-pidfile \
+        --pidfile "$SOCKS_PID_FILE" --chuid nobody:nogroup \
+        --exec /usr/bin/microsocks -- -i 0.0.0.0 -p "$SOCKS_PORT"
+    SOCKS_PID="$(cat "$SOCKS_PID_FILE" 2>/dev/null || true)"
+    for i in $(seq 1 20); do
+        if socks_proxy_alive; then
+            log "SOCKS5 TCP proxy ready on 0.0.0.0:${SOCKS_PORT} (no authentication)"
+            return 0
+        fi
+        if [[ -n "$SOCKS_PID" ]] && ! kill -0 "$SOCKS_PID" 2>/dev/null; then
+            log "ERROR: microsocks exited while starting"
+            return 1
+        fi
+        sleep 0.5
+    done
+    log "ERROR: microsocks failed to bind port ${SOCKS_PORT}"
+    return 1
+}
+
+proxy_curl_auth_args() {    if [[ -n "${PROXY_USER:-}" && -n "${PROXY_PASS:-}" ]]; then
         printf '%s' "http://${PROXY_USER}:${PROXY_PASS}@127.0.0.1:${HTTP_PORT}"
     else
         printf '%s' "http://127.0.0.1:${HTTP_PORT}"
@@ -307,10 +356,12 @@ build_country_list() {
     done
 }
 
+validate_socks_config
 configure_dns
 detect_direct_ip
 install_killswitch
 start_proxy
+start_socks_proxy
 
 STARTUP_HEALTHCHECK_DONE=0
 ROTATION=0
@@ -318,6 +369,10 @@ while [[ "$SHUTTING_DOWN" == "0" ]]; do
     if ! proxy_alive; then
         log "proxy socket down, restarting tinyproxy"
         start_proxy
+    fi
+    if ! socks_proxy_alive; then
+        log "SOCKS5 socket down, restarting microsocks"
+        start_socks_proxy
     fi
 
     build_country_list "$ROTATION"
@@ -351,6 +406,10 @@ while [[ "$SHUTTING_DOWN" == "0" ]]; do
             if ! proxy_alive; then
                 log "watchdog: proxy socket down, restarting tinyproxy"
                 start_proxy || true
+            fi
+            if ! socks_proxy_alive; then
+                log "watchdog: SOCKS5 socket down, restarting microsocks"
+                start_socks_proxy || true
             fi
 
             if ! kill -0 "$ENGINE_PID" 2>/dev/null; then

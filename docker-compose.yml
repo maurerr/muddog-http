@@ -9,6 +9,8 @@ services:
       # Host loopback + Docker bridge (reachable by host & local containers, never public).
       - "127.0.0.1:18080:8080"
       - "172.17.0.1:18080:8080"
+      - "127.0.0.1:11080:1080"
+      - "172.17.0.1:11080:1080"
     read_only: true
     volumes:
       - ./resolv.conf:/etc/resolv.conf:ro
@@ -21,7 +23,7 @@ services:
       - NET_ADMIN   # create muddog0 TUN, routes, and nftables kill switch
       - SETUID      # tinyproxy drops privileges to nobody (uid 65534)
       - SETGID      # tinyproxy drops privileges to nogroup (gid 65534)
-      - KILL        # supervisor signals tinyproxy running as uid 65534
+      - KILL        # supervisor signals tinyproxy and microsocks running as uid 65534
     devices:
       - "/dev/net/tun:/dev/net/tun"
     security_opt:
@@ -43,6 +45,8 @@ services:
       WATCHDOG_INTERVAL: "30"
       WATCHDOG_MAX_FAILS: "3"
       HTTP_PORT: "8080"
+      SOCKS_ENABLED: "${SOCKS_ENABLED:-true}"
+      SOCKS_PORT: "1080"
       PROXY_TIMEOUT: "120"
       PROXY_MAX_CLIENTS: "200"
       PROXY_LOG_LEVEL: "Warning"

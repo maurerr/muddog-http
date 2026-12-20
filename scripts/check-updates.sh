@@ -45,28 +45,33 @@ if [[ "$latest_muddog_version" != "$MUDDOG_VERSION" ]]; then
     muddog_sha256="$(sha256sum "$tmp_deb" | awk '{print $1}')"
 fi
 
-# Query the actual Debian Trixie package candidate using the same distro
-# repository as the Dockerfile. This works from the GitHub-hosted runner and
-# avoids relying on the upstream tinyproxy GitHub release version.
-latest_tinyproxy_package_version="$(
+# Query Debian Trixie candidates from the signed APT repositories used by the Dockerfile.
+package_candidates="$(
     docker run --rm --pull=always debian:trixie-slim sh -ec '
         apt-get update -qq
-        apt-cache policy tinyproxy | awk "\$1 == \"Candidate:\" { print \$2 }"
+        for package in tinyproxy microsocks; do
+            candidate="$(apt-cache policy "$package" | awk "\$1 == \"Candidate:\" { print \$2 }")"
+            [ -n "$candidate" ] && [ "$candidate" != "(none)" ] || exit 1
+            printf "%s=%s\n" "$package" "$candidate"
+        done
     '
-)"
-[[ -n "$latest_tinyproxy_package_version" && "$latest_tinyproxy_package_version" != "(none)" ]] \
-    || die "Could not resolve tinyproxy candidate from Debian Trixie APT repositories"
-
+)" || die "Could not resolve tinyproxy/microsocks candidates from Debian Trixie APT repositories"
+latest_tinyproxy_package_version="$(awk -F= '$1 == "tinyproxy" {print $2}' <<< "$package_candidates")"
+latest_microsocks_package_version="$(awk -F= '$1 == "microsocks" {print $2}' <<< "$package_candidates")"
+[[ -n "$latest_tinyproxy_package_version" ]] || die "Missing Debian tinyproxy candidate"
+[[ -n "$latest_microsocks_package_version" ]] || die "Missing Debian microsocks candidate"
 changed=false
 if [[ "$latest_muddog_version" != "$MUDDOG_VERSION" \
-   || "$latest_tinyproxy_package_version" != "$TINYPROXY_PACKAGE_VERSION" ]]; then
+   || "$latest_tinyproxy_package_version" != "$TINYPROXY_PACKAGE_VERSION" \
+   || "$latest_microsocks_package_version" != "$MICROSOCKS_PACKAGE_VERSION" ]]; then
     changed=true
 fi
 
-# Docker tags cannot contain Debian's '+' or '~' version characters.
+# Docker image tags cannot use plus or tilde characters.
 tinyproxy_tag_version="$(printf '%s' "$latest_tinyproxy_package_version" | sed -E 's/[^A-Za-z0-9_.-]+/-/g')"
+microsocks_tag_version="$(printf '%s' "$latest_microsocks_package_version" | sed -E 's/[^A-Za-z0-9_.-]+/-/g')"
 
-log "MUDDOG ${latest_muddog_version}; Debian tinyproxy ${latest_tinyproxy_package_version}"
+log "MUDDOG ${latest_muddog_version}; Debian tinyproxy ${latest_tinyproxy_package_version}; Debian microsocks ${latest_microsocks_package_version}"
 log "new upstream/package version detected: ${changed}"
 
 if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
@@ -76,9 +81,12 @@ if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
         echo "muddog_sha256=${muddog_sha256}"
         echo "tinyproxy_package_version=${latest_tinyproxy_package_version}"
         echo "tinyproxy_tag_version=${tinyproxy_tag_version}"
+        echo "microsocks_package_version=${latest_microsocks_package_version}"
+        echo "microsocks_tag_version=${microsocks_tag_version}"
     } >> "$GITHUB_OUTPUT"
 else
-    printf 'changed=%s\nmuddog_version=%s\nmuddog_sha256=%s\ntinyproxy_package_version=%s\ntinyproxy_tag_version=%s\n' \
+    printf 'changed=%s\nmuddog_version=%s\nmuddog_sha256=%s\ntinyproxy_package_version=%s\ntinyproxy_tag_version=%s\nmicrosocks_package_version=%s\nmicrosocks_tag_version=%s\n' \
       "$changed" "$latest_muddog_version" "$muddog_sha256" \
-      "$latest_tinyproxy_package_version" "$tinyproxy_tag_version"
+      "$latest_tinyproxy_package_version" "$tinyproxy_tag_version" \
+      "$latest_microsocks_package_version" "$microsocks_tag_version"
 fi

@@ -21,6 +21,8 @@ on:
       - "entrypoint.sh"
       - "healthcheck.sh"
       - ".dockerignore"
+      - "docker-compose.yml"
+      - ".env.example"
 
 permissions:
   contents: write
@@ -86,17 +88,18 @@ jobs:
           push: true
           tags: |
             ${{ env.IMAGE }}:latest
-            ${{ env.IMAGE }}:muddog-${{ steps.versions.outputs.muddog_version }}-tinyproxy-${{ steps.versions.outputs.tinyproxy_tag_version }}
+            ${{ env.IMAGE }}:muddog-${{ steps.versions.outputs.muddog_version }}-tinyproxy-${{ steps.versions.outputs.tinyproxy_tag_version }}-microsocks-${{ steps.versions.outputs.microsocks_tag_version }}
           build-args: |
             MUDDOG_VERSION=${{ steps.versions.outputs.muddog_version }}
             MUDDOG_SHA256=${{ steps.versions.outputs.muddog_sha256 }}
             TINYPROXY_PACKAGE_VERSION=${{ steps.versions.outputs.tinyproxy_package_version }}
+            MICROSOCKS_PACKAGE_VERSION=${{ steps.versions.outputs.microsocks_package_version }}
           labels: |
             org.opencontainers.image.title=muddog-http
             org.opencontainers.image.description=HTTP proxy over a MUDDOG tunnel
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
-            org.opencontainers.image.version=muddog-${{ steps.versions.outputs.muddog_version }}-tinyproxy-debian-${{ steps.versions.outputs.tinyproxy_package_version }}
+            org.opencontainers.image.version=muddog-${{ steps.versions.outputs.muddog_version }}-tinyproxy-debian-${{ steps.versions.outputs.tinyproxy_package_version }}-microsocks-debian-${{ steps.versions.outputs.microsocks_package_version }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
           provenance: true
@@ -109,11 +112,13 @@ jobs:
           MUDDOG_VERSION: ${{ steps.versions.outputs.muddog_version }}
           MUDDOG_SHA256: ${{ steps.versions.outputs.muddog_sha256 }}
           TINYPROXY_PACKAGE_VERSION: ${{ steps.versions.outputs.tinyproxy_package_version }}
+          MICROSOCKS_PACKAGE_VERSION: ${{ steps.versions.outputs.microsocks_package_version }}
         run: |
           cat > versions.env <<EOF
           MUDDOG_VERSION=${MUDDOG_VERSION}
           MUDDOG_SHA256=${MUDDOG_SHA256}
           TINYPROXY_PACKAGE_VERSION=${TINYPROXY_PACKAGE_VERSION}
+          MICROSOCKS_PACKAGE_VERSION=${MICROSOCKS_PACKAGE_VERSION}
           EOF
 
           git config user.name "github-actions[bot]"
@@ -123,5 +128,5 @@ jobs:
             echo "No version lock changes to commit."
             exit 0
           fi
-          git commit -m "chore(deps): update MUDDOG ${MUDDOG_VERSION} and Debian tinyproxy ${TINYPROXY_PACKAGE_VERSION}"
+          git commit -m "chore(deps): update MUDDOG ${MUDDOG_VERSION}, tinyproxy ${TINYPROXY_PACKAGE_VERSION}, and microsocks ${MICROSOCKS_PACKAGE_VERSION}"
           git push origin "HEAD:${GITHUB_REF_NAME}"

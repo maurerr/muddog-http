@@ -6,6 +6,7 @@ ARG TARGETARCH
 ARG MUDDOG_VERSION
 ARG MUDDOG_SHA256
 ARG TINYPROXY_PACKAGE_VERSION
+ARG MICROSOCKS_PACKAGE_VERSION
 
 # Keep the amd64 image native and lean. Only arm64 needs an x86-64 userspace
 # emulator because MUDDOG currently ships an amd64 engine only.
@@ -20,7 +21,7 @@ RUN set -eux; \
     apt-get update; \
     apt-get install -y --no-install-recommends \
         ca-certificates curl iproute2 nftables \
-        tinyproxy="${TINYPROXY_PACKAGE_VERSION}"; \
+        tinyproxy="${TINYPROXY_PACKAGE_VERSION}" microsocks="${MICROSOCKS_PACKAGE_VERSION}"; \
     if [ "$TARGETARCH" = "arm64" ]; then \
         apt-get install -y --no-install-recommends \
             libc6:amd64 libgcc-s1:amd64 libidn2-0:amd64 libunistring5:amd64; \
@@ -38,6 +39,8 @@ RUN set -eux; \
         exit 1; \
     fi; \
     command -v tinyproxy; \
+    command -v microsocks; \
+    command -v start-stop-daemon; \
     if [ "$TARGETARCH" = "amd64" ]; then \
         ! command -v qemu-x86_64; \
     else \
@@ -72,6 +75,8 @@ ENV COUNTRY="WE" \
     WATCHDOG_INTERVAL="30" \
     WATCHDOG_MAX_FAILS="3" \
     HTTP_PORT="8080" \
+    SOCKS_ENABLED="true" \
+    SOCKS_PORT="1080" \
     PROXY_TIMEOUT="120" \
     PROXY_MAX_CLIENTS="200" \
     PROXY_LOG_LEVEL="Warning" \
@@ -84,9 +89,9 @@ ENV COUNTRY="WE" \
 LABEL org.opencontainers.image.title="muddog-http" \
       org.opencontainers.image.description="HTTP proxy over a MUDDOG tunnel" \
       org.opencontainers.image.source="https://github.com/maurerr/muddog-http" \
-      org.opencontainers.image.version="muddog-${MUDDOG_VERSION}-tinyproxy-debian-${TINYPROXY_PACKAGE_VERSION}"
+      org.opencontainers.image.version="muddog-${MUDDOG_VERSION}-tinyproxy-debian-${TINYPROXY_PACKAGE_VERSION}-microsocks-debian-${MICROSOCKS_PACKAGE_VERSION}"
 
-EXPOSE 8080
+EXPOSE 8080 1080
 
 
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
