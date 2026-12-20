@@ -2,26 +2,48 @@ FROM debian:trixie-slim
 
 ENV DEBIAN_FRONTEND=noninteractive
 
+ARG TARGETARCH
 ARG MUDDOG_VERSION
 ARG MUDDOG_SHA256
 ARG TINYPROXY_PACKAGE_VERSION
 
-# tinyproxy is installed from Debian's signed APT repository for the target
-# architecture. The package version is locked by versions.env and refreshed
-# by the daily workflow when Debian publishes a newer candidate.
+# Keep the amd64 image native and lean. Only arm64 needs an x86-64 userspace
+# emulator because MUDDOG currently ships an amd64 engine only.
 #
-# MUDDOG currently ships only an amd64 engine. On arm64, qemu-x86_64-static
-# executes that engine while tinyproxy and the rest of the container remain
-# native arm64 packages.
-RUN dpkg --add-architecture amd64 \
- && apt-get update \
- && apt-get install -y --no-install-recommends \
-      ca-certificates curl iproute2 nftables qemu-user-static \
-      tinyproxy=${TINYPROXY_PACKAGE_VERSION} \
-      libc6:amd64 libgcc-s1:amd64 libidn2-0:amd64 libunistring5:amd64 \
- && command -v tinyproxy \
- && apt-get clean \
- && rm -rf /var/lib/apt/lists/*
+# tinyproxy and runtime utilities are native Debian packages on both targets.
+# On arm64, extract only qemu-x86_64-static from Debian's qemu-user package:
+# installing qemu-user itself would retain emulators for every supported ISA.
+RUN set -eux; \
+    if [ "$TARGETARCH" = "arm64" ]; then \
+        dpkg --add-architecture amd64; \
+    fi; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends \
+        ca-certificates curl iproute2 nftables \
+        libgcc-s1 libidn2-0 libunistring5 \
+        tinyproxy="${TINYPROXY_PACKAGE_VERSION}"; \
+    if [ "$TARGETARCH" = "arm64" ]; then \
+        apt-get install -y --no-install-recommends \
+            libc6:amd64 libgcc-s1:amd64 libidn2-0:amd64 libunistring5:amd64; \
+        mkdir -p /tmp/qemu; \
+        cd /tmp/qemu; \
+        apt-get download qemu-user:arm64; \
+        dpkg-deb -x qemu-user_*_arm64.deb unpacked; \
+        install -m 0755 unpacked/usr/bin/qemu-x86_64-static /usr/local/bin/qemu-x86_64-static; \
+        cd /; \
+        rm -rf /tmp/qemu; \
+    elif [ "$TARGETARCH" != "amd64" ]; then \
+        echo "Unsupported image architecture: $TARGETARCH" >&2; \
+        exit 1; \
+    fi; \
+    command -v tinyproxy; \
+    if [ "$TARGETARCH" = "amd64" ]; then \
+        ! command -v qemu-x86_64-static; \
+    else \
+        test -x /usr/local/bin/qemu-x86_64-static; \
+    fi; \
+    apt-get clean; \
+    rm -rf /var/lib/apt/lists/*
 
 RUN set -eux; \
     curl -fsSL --retry 5 --retry-all-errors --max-time 180 \

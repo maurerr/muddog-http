@@ -1,6 +1,6 @@
 # muddog-http
 
-A minimal HTTP proxy exposed over a MUDDOG peer-to-peer tunnel. The container runs the MUDDOG x86_64 engine behind QEMU on arm64 hosts and installs tinyproxy from Debian Trixie's signed APT repositories for the target architecture.
+A minimal HTTP proxy exposed over a MUDDOG peer-to-peer tunnel. The MUDDOG engine is executed natively on amd64; arm64 images include only the x86-64 QEMU user-mode emulator needed to run the upstream amd64 engine. tinyproxy is installed from Debian Trixie's signed APT repositories for each target architecture.
 
 ## Published image
 
@@ -45,6 +45,7 @@ For a multi-platform local build, adapt that script to use docker buildx build w
 
 ## Runtime notes
 
-- The MUDDOG DEB is currently x86_64-only. On arm64, qemu-x86_64-static runs the MUDDOG engine; tinyproxy is installed as the native Debian package for each architecture.
+- The MUDDOG DEB is x86_64-only. On amd64, it runs natively with no QEMU installed. On arm64, only qemu-x86_64-static is copied from Debian's qemu-user package; the other QEMU emulator binaries and package files are discarded. The amd64 compatibility libraries are installed only in the arm64 image.
+- tinyproxy is installed natively from Debian's APT repository on each architecture.
 - The entrypoint installs an nftables egress kill switch for the proxy process and verifies that the observed proxy exit IP differs from the direct host IP.
 - The container needs /dev/net/tun and the NET_ADMIN, SETUID, SETGID, and KILL capabilities specified in docker-compose.yml.
