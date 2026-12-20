@@ -11,7 +11,7 @@ ARG TINYPROXY_PACKAGE_VERSION
 # emulator because MUDDOG currently ships an amd64 engine only.
 #
 # tinyproxy and runtime utilities are native Debian packages on both targets.
-# On arm64, extract only qemu-x86_64-static from Debian's qemu-user package:
+# On arm64, extract only qemu-x86_64 from Debian's qemu-user package:
 # installing qemu-user itself would retain emulators for every supported ISA.
 RUN set -eux; \
     if [ "$TARGETARCH" = "arm64" ]; then \
@@ -28,7 +28,7 @@ RUN set -eux; \
         cd /tmp/qemu; \
         apt-get download qemu-user:arm64; \
         dpkg-deb -x qemu-user_*_arm64.deb unpacked; \
-        install -m 0755 unpacked/usr/bin/qemu-x86_64-static /usr/local/bin/qemu-x86_64-static; \
+        install -m 0755 unpacked/usr/bin/qemu-x86_64 /usr/local/bin/qemu-x86_64; \
         cd /; \
         rm -rf /tmp/qemu; \
     elif [ "$TARGETARCH" = "amd64" ]; then \
@@ -39,9 +39,9 @@ RUN set -eux; \
     fi; \
     command -v tinyproxy; \
     if [ "$TARGETARCH" = "amd64" ]; then \
-        ! command -v qemu-x86_64-static; \
+        ! command -v qemu-x86_64; \
     else \
-        test -x /usr/local/bin/qemu-x86_64-static; \
+        test -x /usr/local/bin/qemu-x86_64; \
     fi; \
     apt-get clean; \
     rm -rf /var/lib/apt/lists/*

@@ -253,7 +253,7 @@ start_engine() {
             "$ENGINE" --client --country "$cc" >"$ENGINE_FIFO" 2>&1 &
             ;;
         arm64)
-            qemu-x86_64-static -L / "$ENGINE" --client --country "$cc" >"$ENGINE_FIFO" 2>&1 &
+            qemu-x86_64 -L / "$ENGINE" --client --country "$cc" >"$ENGINE_FIFO" 2>&1 &
             ;;
         *)
             log "ERROR: unsupported architecture: $(dpkg --print-architecture)"
