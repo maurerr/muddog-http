@@ -100,7 +100,8 @@ validate_socks_config() {
     esac
 }
 
-configure_dns() {    local d
+configure_dns() {
+    local d
     if ! grep -qE '^\s*nameserver\s+(127\.|169\.254\.)' /etc/resolv.conf 2>/dev/null \
        && grep -qE '^\s*nameserver\s+[0-9]+\.' /etc/resolv.conf 2>/dev/null; then
         log "using mounted /etc/resolv.conf ($(awk '/^nameserver/{printf "%s ", $2}' /etc/resolv.conf))"
@@ -164,7 +165,8 @@ socks_proxy_alive() {
     awk -v p=":${hex_port}" '$4 == "0A" && index($2, p) { found=1 } END { exit !found }' /proc/net/tcp /proc/net/tcp6 2>/dev/null
 }
 
-proxy_alive() {    local hex_port file_pid=""
+proxy_alive() {
+    local hex_port file_pid=""
     [[ -f "$PROXY_PID_FILE" ]] && file_pid="$(cat "$PROXY_PID_FILE" 2>/dev/null || true)"
     [[ -n "$file_pid" ]] && kill -0 "$file_pid" 2>/dev/null || return 1
     printf -v hex_port '%04X' "$HTTP_PORT"
@@ -240,7 +242,8 @@ start_socks_proxy() {
     return 1
 }
 
-proxy_curl_auth_args() {    if [[ -n "${PROXY_USER:-}" && -n "${PROXY_PASS:-}" ]]; then
+proxy_curl_auth_args() {
+    if [[ -n "${PROXY_USER:-}" && -n "${PROXY_PASS:-}" ]]; then
         printf '%s' "http://${PROXY_USER}:${PROXY_PASS}@127.0.0.1:${HTTP_PORT}"
     else
         printf '%s' "http://127.0.0.1:${HTTP_PORT}"
